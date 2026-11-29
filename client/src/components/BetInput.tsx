@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp, fmt } from "../state";
 
-export const MAX_BET = 100_000;
+export const MAX_BET = 1_000_000_000_000_000; // plus de palier : la limite réelle est le solde
 
 /**
  * Champ de montant libre : on tape le nombre qu'on veut, il n'est corrigé

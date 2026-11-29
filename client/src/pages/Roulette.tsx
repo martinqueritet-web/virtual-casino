@@ -11,7 +11,7 @@ const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 
 const colorOf = (n: number) => (n === 0 ? "#16794a" : RED.has(n) ? "#b3283d" : "#151515");
 const CHIP_VALUES = [1, 5, 25, 100];
 const CHIP_COLORS: Record<number, string> = { 1: "#e9e3d3", 5: "#b3283d", 25: "#16794a", 100: "#151515" };
-const MAX_TOTAL = 100_000;
+const MAX_TOTAL = 1_000_000_000_000_000;
 
 type BetKey = string; // "plein:17", "rouge", "douzaine:2"…
 const label = (k: BetKey) => {

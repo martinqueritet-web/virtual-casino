@@ -39,12 +39,12 @@ async function signup(name: string) {
 }
 
 const totalVC = async () => {
-  const w = await pool.query("SELECT COALESCE(SUM(balance),0)::int AS s FROM wallets");
+  const w = await pool.query("SELECT COALESCE(SUM(balance),0)::bigint AS s FROM wallets");
   const t = await pool.query(
-    `SELECT COALESCE(SUM((seat->>'stack')::int),0)::int AS s FROM rooms, jsonb_array_elements(state->'poker'->'seats') seat WHERE seat <> 'null'::jsonb`,
+    `SELECT COALESCE(SUM((seat->>'stack')::int),0)::bigint AS s FROM rooms, jsonb_array_elements(state->'poker'->'seats') seat WHERE seat <> 'null'::jsonb`,
   );
   const inHand = await pool.query(
-    `SELECT COALESCE(SUM((p.value->>'total')::int),0)::int AS s FROM rooms, jsonb_each(state->'poker'->'hand'->'players') p
+    `SELECT COALESCE(SUM((p.value->>'total')::int),0)::bigint AS s FROM rooms, jsonb_each(state->'poker'->'hand'->'players') p
       WHERE state->'poker'->'hand' <> 'null'::jsonb AND state->'poker'->'hand'->>'stage' <> 'done'`,
   );
   return w.rows[0].s + t.rows[0].s + inHand.rows[0].s;
@@ -225,6 +225,21 @@ describe("comptes et portefeuille", () => {
     // le record tient compte des jetons sur table non encore encaissés
     expect(r.players[iA].record).toBeGreaterThanOrEqual(80300);
     expect((await call("GET", "/leaderboard?by=nimporte", ancien.token)).status).toBe(400);
+  });
+
+  it("mise sans palier : des milliards de VC, montants exacts au-delà de 2,1 milliards", async () => {
+    const u = await signup("Milliardaire");
+    await pool.query("UPDATE wallets SET balance = 10000000000 WHERE user_id = $1", [u.id]); // 10 milliards
+    const r = await call("POST", "/keno/play", u.token, { bet: 5_000_000_000, picks: [1, 2, 3] });
+    expect(r.status).toBe(200);
+    expect(typeof r.data.balance).toBe("number");
+    expect(r.data.balance).toBe(5_000_000_000 + r.data.payout);
+    const me = (await call("GET", "/me", u.token)).data;
+    expect(me.balance).toBe(r.data.balance);
+    // toujours impossible de miser plus que son solde
+    expect((await call("POST", "/keno/play", u.token, { bet: 99_000_000_000, picks: [1] })).status).toBe(400);
+    const hist = (await call("GET", "/stats/balance?range=all", u.token)).data;
+    expect(typeof hist.balance).toBe("number");
   });
 
   it("réinitialisation du portefeuille", async () => {

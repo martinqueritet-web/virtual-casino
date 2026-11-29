@@ -24,7 +24,7 @@ const CHIPS = [
   { v: 100, c: "#151515", t: "#fff" },
   { v: 500, c: "#6b2a8c", t: "#fff" },
 ];
-const MAX_BET = 100_000;
+const MAX_BET = 1_000_000_000_000_000;
 
 export function BlackjackPage() {
   const { setBalance, toast, balance } = useApp();

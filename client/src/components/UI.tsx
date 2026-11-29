@@ -69,6 +69,8 @@ export function Toasts() {
 }
 
 /** Solde animé : compte jusqu'à la nouvelle valeur. */
+const COMPACT = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
+
 export function Balance({ className = "" }: { className?: string }) {
   const { balance } = useApp();
   const [shown, setShown] = useState(balance);
@@ -88,9 +90,10 @@ export function Balance({ className = "" }: { className?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [balance]);
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-black/50 px-3 py-1 tabular-nums ${className}`} title="Crédits virtuels : fictifs, gratuits et sans valeur">
+    <span className={`inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-black/50 px-3 py-1 tabular-nums ${className}`} title={`Crédits virtuels : ${fmt(balance)} VC (fictifs, gratuits et sans valeur)`}>
       <span className="grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-bold text-velvet">V</span>
-      <span className="font-semibold text-gold-pale">{fmt(shown)}</span>
+      {/* très gros soldes : forme courte (« 487,7 Md ») pour ne pas déborder de l'en-tête */}
+      <span className="font-semibold text-gold-pale">{shown >= 10_000_000 ? COMPACT.format(shown) : fmt(shown)}</span>
       <span className="text-xs text-gold/70">VC</span>
     </span>
   );

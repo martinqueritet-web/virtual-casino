@@ -10,11 +10,14 @@ export class ApiError extends Error {
 export const START_BALANCE = 500;
 /** En dessous de ce solde, le bouton « Recharger » apparaît. */
 export const REFILL_THRESHOLD = 10;
-/** Mise maximale par coup (la vraie limite est le solde du joueur). */
-export const MAX_BET = 100_000;
+/** Plafond technique du portefeuille (1 million de milliards de VC), loin sous la limite des nombres JavaScript. */
+export const MAX_BALANCE = 1_000_000_000_000_000;
+/** Plus de palier de mise : la seule limite est le solde du joueur. */
+export const MAX_BET = MAX_BALANCE;
 export function checkBet(raw: unknown): number {
   const bet = Math.floor(Number(raw));
-  if (!(bet >= 1 && bet <= MAX_BET)) throw new ApiError(400, `Mise entre 1 et ${MAX_BET.toLocaleString("fr-FR")} VC`);
+  if (!(bet >= 1)) throw new ApiError(400, "La mise doit être d'au moins 1 VC");
+  if (!(bet <= MAX_BET)) throw new ApiError(400, "Mise trop élevée");
   return bet;
 }
 /** Salons où l'utilisateur ($1) a des jetons posés sur la table. */
@@ -121,11 +124,14 @@ export async function debit(c: Q, userId: string, amount: number, kind: string, 
 
 export async function credit(c: Q, userId: string, amount: number, kind: string, ref: string | null = null): Promise<number> {
   if (!Number.isInteger(amount) || amount < 0) throw new ApiError(400, "Montant invalide");
-  const { rows } = await c.query<{ balance: number }>(
-    "UPDATE wallets SET balance = balance + $2, updated_at = NOW() WHERE user_id = $1 RETURNING balance",
-    [userId, amount],
+  const { rows } = await c.query<{ balance: number; old: number }>(
+    `UPDATE wallets w SET balance = LEAST(w.balance + $2, $3), updated_at = NOW()
+       FROM (SELECT balance AS old FROM wallets WHERE user_id = $1 FOR UPDATE) o
+      WHERE w.user_id = $1 RETURNING w.balance, o.old`,
+    [userId, amount, MAX_BALANCE],
   );
-  if (amount > 0) await c.query("INSERT INTO wallet_tx (user_id, kind, amount, balance_after, ref) VALUES ($1, $2, $3, $4, $5)", [userId, kind, amount, rows[0].balance, ref]);
+  const added = rows[0].balance - rows[0].old; // = amount, sauf au plafond du portefeuille
+  if (added > 0) await c.query("INSERT INTO wallet_tx (user_id, kind, amount, balance_after, ref) VALUES ($1, $2, $3, $4, $5)", [userId, kind, added, rows[0].balance, ref]);
   return rows[0].balance;
 }
 
@@ -240,7 +246,7 @@ export async function balanceHistory(userId: string, range: string, zoom?: { fro
       p2,
     ),
     q<{ kind: string; total: number; n: number }>(
-      `SELECT kind, SUM(amount)::int AS total, COUNT(*)::int AS n FROM wallet_tx WHERE user_id = $1 AND created_at >= ${since} ${until} GROUP BY kind`,
+      `SELECT kind, SUM(amount)::bigint AS total, COUNT(*)::int AS n FROM wallet_tx WHERE user_id = $1 AND created_at >= ${since} ${until} GROUP BY kind`,
       p2,
     ),
     q<{ now: string; first: string | null; first_balance: number | null }>(
@@ -302,15 +308,15 @@ export async function leaderboard(userId: string, by: string = "now") {
   const score = by === "record" ? "record" : "total";
   const { rows } = await q<{ id: string; username: string; avatar: string; avatar_color: string; at_table: number; total: number; record: number; record_at: string; rank: number; pos: number }>(
     `WITH seats AS (
-       SELECT s->>'userId' AS uid, (s->>'stack')::int AS stack
+       SELECT s->>'userId' AS uid, (s->>'stack')::bigint AS stack
          FROM rooms, jsonb_array_elements(COALESCE(state->'poker'->'seats', '[]'::jsonb)) s
         WHERE jsonb_typeof(s) = 'object'
        UNION ALL
-       SELECT s->>'userId', (s->>'stack')::int
+       SELECT s->>'userId', (s->>'stack')::bigint
          FROM solo_poker, jsonb_array_elements(COALESCE(state->'table'->'seats', '[]'::jsonb)) s
         WHERE jsonb_typeof(s) = 'object'
      ),
-     chips AS (SELECT uid, SUM(stack)::int AS at_table FROM seats GROUP BY uid),
+     chips AS (SELECT uid, SUM(stack)::bigint AS at_table FROM seats GROUP BY uid),
      best AS (
        SELECT DISTINCT ON (user_id) user_id, balance_after AS best, created_at AS best_at
          FROM wallet_tx ORDER BY user_id, balance_after DESC, created_at

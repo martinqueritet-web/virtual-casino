@@ -1,4 +1,8 @@
 import { getDatabase } from "@netlify/database";
+import pg from "pg";
+
+// BIGINT (montants de crédits) lu comme un nombre JavaScript ; le portefeuille est plafonné bien en dessous de 2^53
+pg.types.setTypeParser(20, (v) => Number(v));
 
 export interface Q {
   query<T = any>(text: string, params?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }>;
