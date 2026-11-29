@@ -209,8 +209,22 @@ describe("comptes et portefeuille", () => {
     expect(r.me).toMatchObject({ username: "Assis", total: 80300 });
     expect(r.players[iR].total).toBeGreaterThan(80300);
     // aucune donnée privée
-    expect(Object.keys(r.players[0]).sort()).toEqual(["atTable", "avatar", "avatarColor", "me", "rank", "total", "username"]);
+    expect(Object.keys(r.players[0]).sort()).toEqual(["atTable", "avatar", "avatarColor", "me", "rank", "record", "recordAt", "total", "username"]);
     expect((await call("GET", "/leaderboard", spectateur.token)).data.me).toBeNull();
+
+    // record : le plus haut jamais atteint, même après avoir tout perdu
+    const ancien = await signup("AncienRiche");
+    await call("POST", "/keno/play", ancien.token, { bet: 1, picks: [1, 2] });
+    await pool.query("INSERT INTO wallet_tx (user_id, kind, amount, balance_after) VALUES ($1, 'TEST', 99000, 99500)", [ancien.id]);
+    await pool.query("UPDATE wallets SET balance = 20 WHERE user_id = $1", [ancien.id]);
+    const now = (await call("GET", "/leaderboard?by=now", ancien.token)).data;
+    const rec = (await call("GET", "/leaderboard?by=record", ancien.token)).data;
+    expect(now.me).toMatchObject({ total: 20, record: 99500 });
+    expect(rec.by).toBe("record");
+    expect(rec.me.rank).toBeLessThan(now.me.rank);
+    // le record tient compte des jetons sur table non encore encaissés
+    expect(r.players[iA].record).toBeGreaterThanOrEqual(80300);
+    expect((await call("GET", "/leaderboard?by=nimporte", ancien.token)).status).toBe(400);
   });
 
   it("réinitialisation du portefeuille", async () => {
