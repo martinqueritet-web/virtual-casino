@@ -58,9 +58,14 @@ export function Hall() {
           <span className="font-marquee text-xl text-gold">Virtual Casino</span>
           <nav className="ml-auto flex items-center gap-2">
             <Balance />
-            <button className="btn-ghost hidden px-3 py-1.5 text-sm sm:inline-flex" onClick={() => go("rules")}>
-              Règles
+            <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => go("classement")} aria-label="Classement des joueurs">
+              🏆<span className="ml-1.5 hidden sm:inline">Classement</span>
             </button>
+            <span className="hidden sm:block">
+              <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => go("rules")}>
+                Règles
+              </button>
+            </span>
             <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setSettings(true)} aria-label="Paramètres">
               ⚙
             </button>

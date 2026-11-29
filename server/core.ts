@@ -292,3 +292,44 @@ export async function addHistory(c: Q, userId: string, game: string, result: str
 }
 
 export { AVATARS };
+
+/**
+ * Classement par fortune : portefeuille + jetons posés sur une table de poker (entre amis ou contre les bots).
+ * Seuls les joueurs qui ont déjà misé au moins une fois apparaissent.
+ */
+export async function leaderboard(userId: string) {
+  const { rows } = await q<{ id: string; username: string; avatar: string; avatar_color: string; wallet: number; at_table: number; total: number; rank: number; pos: number }>(
+    `WITH seats AS (
+       SELECT s->>'userId' AS uid, (s->>'stack')::int AS stack
+         FROM rooms, jsonb_array_elements(COALESCE(state->'poker'->'seats', '[]'::jsonb)) s
+        WHERE jsonb_typeof(s) = 'object'
+       UNION ALL
+       SELECT s->>'userId', (s->>'stack')::int
+         FROM solo_poker, jsonb_array_elements(COALESCE(state->'table'->'seats', '[]'::jsonb)) s
+        WHERE jsonb_typeof(s) = 'object'
+     ),
+     chips AS (SELECT uid, SUM(stack)::int AS at_table FROM seats GROUP BY uid),
+     players AS (
+       SELECT u.id, u.username, u.avatar, u.avatar_color, u.created_at, w.balance AS wallet, COALESCE(c.at_table, 0) AS at_table
+         FROM users u
+         JOIN wallets w ON w.user_id = u.id
+         LEFT JOIN chips c ON c.uid = u.id::text
+        WHERE EXISTS (SELECT 1 FROM wallet_tx t WHERE t.user_id = u.id AND t.amount < 0 AND t.kind <> 'RESET')
+     ),
+     ranked AS (
+       SELECT *, wallet + at_table AS total,
+              RANK() OVER (ORDER BY wallet + at_table DESC)::int AS rank,
+              ROW_NUMBER() OVER (ORDER BY wallet + at_table DESC, created_at)::int AS pos
+         FROM players
+     )
+     SELECT id, username, avatar, avatar_color, wallet, at_table, total, rank, pos FROM ranked
+      WHERE pos <= 100 OR id = $1 ORDER BY pos`,
+    [userId],
+  );
+  const view = (r: (typeof rows)[number]) => ({ rank: r.rank, username: r.username, avatar: r.avatar, avatarColor: r.avatar_color, total: r.total, atTable: r.at_table, me: r.id === userId });
+  const mine = rows.find((r) => r.id === userId);
+  const { rows: cnt } = await q<{ n: number }>(
+    "SELECT COUNT(DISTINCT user_id)::int AS n FROM wallet_tx WHERE amount < 0 AND kind <> 'RESET'",
+  );
+  return { players: rows.filter((r) => r.pos <= 100).map(view), me: mine ? view(mine) : null, count: cnt[0].n };
+}

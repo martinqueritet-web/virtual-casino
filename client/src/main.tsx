@@ -10,6 +10,7 @@ import { RoomPage } from "./pages/Room";
 import { BlackjackPage } from "./pages/Blackjack";
 import { SlotsPage } from "./pages/Slots";
 import { ProfilePage } from "./pages/Profile";
+import { LeaderboardPage } from "./pages/Leaderboard";
 import { RulesPage } from "./pages/Rules";
 import { SoloPokerPage } from "./pages/SoloPoker";
 import { MinesPage } from "./pages/Mines";
@@ -63,6 +64,7 @@ function Router() {
   else if (r[0] === "roue") page = <WheelPage />;
   else if (r[0] === "slots") page = <SlotsPage machineId={r[1]} />;
   else if (r[0] === "profile" || r[0] === "stats") page = <ProfilePage />;
+  else if (r[0] === "classement") page = <LeaderboardPage />;
   else page = <Hall />;
 
   return (

@@ -189,6 +189,30 @@ describe("comptes et portefeuille", () => {
     expect(r.data).toMatchObject({ balance: 400, refilled: false, recovered: 400 });
   });
 
+  it("classement : fortune = portefeuille + jetons sur une table, seulement ceux qui ont joué", async () => {
+    const riche = await signup("Riche");
+    const assis = await signup("Assis");
+    const spectateur = await signup("Spectateur"); // jamais misé : absent du classement
+    await pool.query("UPDATE wallets SET balance = 90000 WHERE user_id = $1", [riche.id]);
+    await call("POST", "/keno/play", riche.token, { bet: 1, picks: [1, 2] });
+    const { code } = (await call("POST", "/rooms", assis.token)).data;
+    await call("POST", `/rooms/${code}/sit`, assis.token, { seat: 0, buyIn: 300 });
+    await pool.query("UPDATE wallets SET balance = 80000 WHERE user_id = $1", [assis.id]);
+
+    const r = (await call("GET", "/leaderboard", assis.token)).data;
+    const names = r.players.map((p: any) => p.username);
+    expect(names).not.toContain("Spectateur");
+    const iR = names.indexOf("Riche"), iA = names.indexOf("Assis");
+    expect(iR).toBeGreaterThanOrEqual(0);
+    expect(iA).toBe(iR + 1);
+    expect(r.players[iA]).toMatchObject({ total: 80300, atTable: 300, me: true });
+    expect(r.me).toMatchObject({ username: "Assis", total: 80300 });
+    expect(r.players[iR].total).toBeGreaterThan(80300);
+    // aucune donnée privée
+    expect(Object.keys(r.players[0]).sort()).toEqual(["atTable", "avatar", "avatarColor", "me", "rank", "total", "username"]);
+    expect((await call("GET", "/leaderboard", spectateur.token)).data.me).toBeNull();
+  });
+
   it("réinitialisation du portefeuille", async () => {
     const u = await signup("Resetter");
     await call("POST", "/slots/spin", u.token, { machine: "neon", bet: 25 });

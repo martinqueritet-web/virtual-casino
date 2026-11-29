@@ -76,6 +76,7 @@ export async function handle(req: Request): Promise<Response> {
       await rooms.reclaimAllSeats(user.id);
       return json({ balance: await core.resetWallet(user.id) });
     }
+    if (M === "GET" && path === "/leaderboard") return json(await core.leaderboard(user.id));
     if (M === "GET" && path === "/me/tables") return json({ tables: await rooms.seatedTables(user.id) });
     if (M === "POST" && path === "/me/tables/reclaim") {
       const r = await rooms.reclaimAllSeats(user.id);
